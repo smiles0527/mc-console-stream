@@ -46,11 +46,19 @@
     if (pinned) scrollTo(0, document.body.scrollHeight);
   }
 
-  // EventSource reconnects automatically on drop.
-  const es = new EventSource('/stream');
-  es.onopen = () => { dot.classList.add('on'); status.textContent = 'live'; };
-  es.onmessage = (e) => add(e.data);
-  es.onerror = () => { dot.classList.remove('on'); status.textContent = 'reconnecting…'; };
+  // WebSocket transport (passes cleanly through Cloudflare; SSE gets buffered).
+  function connect() {
+    const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const ws = new WebSocket(proto + '//' + location.host + '/ws');
+    ws.onopen = () => { dot.classList.add('on'); status.textContent = 'live'; };
+    ws.onmessage = (e) => add(e.data);
+    ws.onclose = () => {
+      dot.classList.remove('on'); status.textContent = 'reconnecting…';
+      setTimeout(connect, 2000);          // WebSocket has no auto-reconnect
+    };
+    ws.onerror = () => ws.close();
+  }
+  connect();
 </script>
 </body>
 </html>

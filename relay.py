@@ -186,37 +186,31 @@ async def tail_log(bcast: Broadcaster):
 # --------------------------------------------------------------------------- #
 # HTTP / SSE
 # --------------------------------------------------------------------------- #
-def _sse(line: str) -> bytes:
-    return f"data: {line}\n\n".encode("utf-8")
-
-
 async def index(request):
     return web.FileResponse(Path(__file__).parent / "static" / "index.html")
 
 
 async def stream(request):
+    # WebSocket transport. Cloudflare tunnels pass WebSockets straight through;
+    # they BUFFER Server-Sent Events, which makes the page load but stay blank.
     bcast: Broadcaster = request.app["bcast"]
-    resp = web.StreamResponse(headers={
-        "Content-Type": "text/event-stream",
-        "Cache-Control": "no-cache",
-        "X-Accel-Buffering": "no",
-    })
-    await resp.prepare(request)
+    ws = web.WebSocketResponse(heartbeat=30)
+    await ws.prepare(request)
     q = bcast.register()
     try:
-        for line in list(bcast.history):      # replay backlog on connect
-            await resp.write(_sse(line))
-        while True:
+        for line in list(bcast.history):       # replay backlog on connect
+            await ws.send_str(line)
+        while not ws.closed:
             try:
-                line = await asyncio.wait_for(q.get(), timeout=15)
-                await resp.write(_sse(line))
+                line = await asyncio.wait_for(q.get(), timeout=10)
+                await ws.send_str(line)
             except asyncio.TimeoutError:
-                await resp.write(b": ping\n\n")  # heartbeat keeps the tunnel open
+                pass                            # heartbeat=30 keeps it alive
     except (ConnectionResetError, asyncio.CancelledError):
         pass
     finally:
         bcast.unregister(q)
-    return resp
+    return ws
 
 
 async def main():
@@ -226,7 +220,7 @@ async def main():
     app = web.Application()
     app["bcast"] = bcast
     app.router.add_get("/", index)
-    app.router.add_get("/stream", stream)
+    app.router.add_get("/ws", stream)
 
     runner = web.AppRunner(app)
     await runner.setup()
