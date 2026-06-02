@@ -1,0 +1,13 @@
+# Secrets & per-machine config — never commit. (.env.example is the template.)
+.env
+
+# Per-machine local hook — stays out of the repo entirely.
+localfilter.py
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Throwaway dev helper
+peek.py

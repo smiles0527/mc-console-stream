@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Server Console</title>
+<style>
+  :root { color-scheme: dark; }
+  html, body { margin: 0; height: 100%; background: #0d1117; color: #c9d1d9;
+    font: 13px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  header { position: sticky; top: 0; display: flex; gap: .6rem; align-items: center;
+    padding: .5rem .8rem; background: #161b22; border-bottom: 1px solid #30363d; }
+  header h1 { font-size: 13px; margin: 0; font-weight: 600; letter-spacing: .02em; }
+  #dot { width: 9px; height: 9px; border-radius: 50%; background: #f85149;
+    transition: background .2s; }
+  #dot.on { background: #3fb950; }
+  #status { opacity: .55; font-size: 12px; }
+  #log { padding: .6rem .8rem; white-space: pre-wrap; word-break: break-word; }
+  .line:hover { background: #161b2255; }
+</style>
+</head>
+<body>
+  <header>
+    <span id="dot" title="connection status"></span>
+    <h1>Server Console</h1>
+    <span id="status">connecting…</span>
+  </header>
+  <div id="log"></div>
+<script>
+  const logEl = document.getElementById('log');
+  const dot = document.getElementById('dot');
+  const status = document.getElementById('status');
+  const MAX_LINES = 1000;          // cap DOM nodes so long sessions don't bloat
+  let pinned = true;               // auto-scroll unless the user scrolls up
+
+  addEventListener('scroll', () => {
+    pinned = (innerHeight + scrollY) >= (document.body.scrollHeight - 40);
+  });
+
+  function add(text) {
+    const div = document.createElement('div');
+    div.className = 'line';
+    div.textContent = text;        // textContent, not innerHTML — never inject markup
+    logEl.appendChild(div);
+    while (logEl.childElementCount > MAX_LINES) logEl.removeChild(logEl.firstChild);
+    if (pinned) scrollTo(0, document.body.scrollHeight);
+  }
+
+  // EventSource reconnects automatically on drop.
+  const es = new EventSource('/stream');
+  es.onopen = () => { dot.classList.add('on'); status.textContent = 'live'; };
+  es.onmessage = (e) => add(e.data);
+  es.onerror = () => { dot.classList.remove('on'); status.textContent = 'reconnecting…'; };
+</script>
+</body>
+</html>
